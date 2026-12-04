@@ -1,0 +1,1751 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Кликер</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg1: #eef1ff; --bg2: #ffe9f7;
+    --text: #1b1b2f; --muted: rgba(27,27,47,.6);
+    --accent: #6c5cff; --accent2: #ff4fa3; --gold: #ffb020;
+    --card: rgba(255,255,255,.7); --line: rgba(108,92,255,.15);
+    --ok: #22c55e; --bad: #ef4444;
+    --shadow: 0 10px 30px rgba(60,50,140,.12);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg1: #0f0f1e; --bg2: #1a0f2e;
+      --text: #f2f2ff; --muted: rgba(242,242,255,.6);
+      --accent: #8b7bff; --accent2: #ff6ec7; --gold: #ffc357;
+      --card: rgba(30,30,55,.6); --line: rgba(139,123,255,.2);
+      --shadow: 0 10px 30px rgba(0,0,0,.35);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { min-height: 100%; margin: 0; }
+  body {
+    background: radial-gradient(1200px 600px at 10% -10%, var(--bg2), transparent),
+                radial-gradient(900px 500px at 110% 110%, var(--bg1), transparent),
+                var(--bg1);
+    color: var(--text);
+    font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+    padding: 72px 16px 32px; gap: 22px; user-select: none; -webkit-tap-highlight-color: transparent;
+  }
+
+  @keyframes enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+  @keyframes bump { 0% { transform: scale(1); } 40% { transform: scale(1.12); } 100% { transform: scale(1); } }
+  .shop .upgrade, .cases, .stats, .score, .label { animation: enter .5s ease both; }
+  .shop .upgrade:nth-child(2) { animation-delay: .08s; }
+  .score.bump { animation: bump .25s ease-out; }
+  .upgrade .title { display: flex; gap: 10px; align-items: center; }
+  .upgrade .ico { font-size: 20px; }
+  .case-box { transition: transform .2s ease; }
+  .case-types { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+  .case-types button {
+    padding: 10px; border-radius: 16px; border: 1px solid var(--line); background: var(--card);
+    color: var(--text); font-size: 13px; cursor: pointer; text-align: left; line-height: 1.35;
+  }
+  .case-types button.sel { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(108,92,255,.35); }
+  .case-types button small { display: block; color: var(--muted); font-size: 11px; }
+  .case-box:hover { transform: translateY(-3px) rotate(-2deg); }
+  .cases .row > button:first-child:active, #btn:active { filter: brightness(1.1); }
+
+  /* Частицы, конфетти, тост */
+  @keyframes burst { to { transform: translate(var(--dx), var(--dy)) scale(.2); opacity: 0; } }
+  .particle { position: fixed; width: 10px; height: 10px; border-radius: 50%; pointer-events: none; z-index: 950; background: var(--accent2); animation: burst .6s ease-out forwards; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
+  .conf { position: fixed; top: -20px; width: 10px; height: 14px; z-index: 3000; pointer-events: none; animation: fall linear forwards; }
+  #toast {
+    position: fixed; top: 70px; left: 50%; transform: translateX(-50%) translateY(-20px); opacity: 0;
+    background: var(--card); border: 1px solid var(--line); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    padding: 10px 16px; border-radius: 14px; font-size: 14px; font-weight: 600; z-index: 2500; box-shadow: var(--shadow);
+    transition: opacity .3s ease, transform .3s ease; pointer-events: none;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .tools { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: 340px; }
+  .tools button {
+    padding: 8px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card);
+    color: var(--text); font-size: 13px; cursor: pointer;
+  }
+  .tools button:disabled { opacity: .45; cursor: not-allowed; }
+  .ach { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+  .ach div { background: rgba(127,127,160,.08); border-radius: 12px; padding: 8px 10px; }
+  .ach div.got { background: linear-gradient(135deg, rgba(255,176,32,.25), rgba(255,79,163,.2)); }
+  .chart { display: flex; align-items: flex-end; gap: 3px; height: 90px; padding: 8px; background: rgba(127,127,160,.08); border-radius: 14px; }
+  .chart div { flex: 1; background: linear-gradient(to top, var(--accent), var(--accent2)); border-radius: 4px 4px 0 0; min-height: 2px; }
+
+  .promo-row { display: flex; gap: 8px; width: 100%; max-width: 340px; }
+  .promo-row input {
+    flex: 1; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line);
+    background: var(--card); color: var(--text); font-size: 14px; outline: none; text-transform: uppercase;
+  }
+  .promo-row button {
+    padding: 10px 14px; border-radius: 14px; border: none; cursor: pointer;
+    background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; font-size: 14px; font-weight: 600;
+  }
+  .promo-msg { font-size: 13px; min-height: 18px; color: var(--muted); text-align: center; }
+  .promo-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: rgba(127,127,160,.08); border-radius: 12px; padding: 8px 10px; font-size: 13px; }
+  .promo-item b { font-family: ui-monospace, monospace; }
+
+  .board { width: 100%; max-width: 340px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 12px 14px; font-size: 13px; box-shadow: var(--shadow); }
+  .board::before { content: "🏆 Топ-10"; display: block; font-weight: 700; margin-bottom: 6px; }
+  .board-row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--line); }
+  .board-row:last-child { border-bottom: none; }
+
+  /* Единый стиль: доступность и адаптация */
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button { font-family: inherit; }
+  @media (min-width: 700px) {
+    body { max-width: 720px; margin: 0 auto; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+
+  /* Неоновая тема */
+  body.neon {
+    --bg1: #05010f; --bg2: #14002b; --text: #e6fffb; --muted: rgba(230,255,251,.6);
+    --accent: #00f5d4; --accent2: #f15bb5; --gold: #fee440;
+    --card: rgba(15,5,35,.7); --line: rgba(0,245,212,.35); --shadow: 0 0 24px rgba(0,245,212,.18);
+  }
+  body.neon #btn { box-shadow: 0 0 30px #00f5d4, 0 0 60px #f15bb5; }
+  body.neon .score { text-shadow: 0 0 18px rgba(0,245,212,.6); -webkit-text-fill-color: initial; }
+
+  /* Верх: ник */
+  .name {
+    display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted);
+    background: var(--card); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; box-shadow: var(--shadow);
+  }
+  .name input {
+    padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line);
+    background: transparent; color: var(--text); font-size: 13px; width: 140px; outline: none;
+  }
+
+  /* Счёт */
+  .score {
+    font-size: 56px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .label { font-size: 13px; color: var(--muted); margin-top: -18px; text-transform: uppercase; letter-spacing: .12em; }
+
+  /* Главная кнопка */
+  @keyframes glow { 0%,100% { box-shadow: 0 0 0 0 rgba(108,92,255,.45), 0 16px 40px rgba(108,92,255,.4); } 50% { box-shadow: 0 0 0 22px rgba(108,92,255,0), 0 16px 40px rgba(108,92,255,.4); } }
+  #btn {
+    width: 210px; height: 210px; border-radius: 50%; border: none; cursor: pointer;
+    background: radial-gradient(circle at 30% 25%, #b7acff, var(--accent) 45%, #4a3bd6 100%);
+    color: #fff; font-size: 26px; font-weight: 800; letter-spacing: .02em;
+    text-shadow: 0 2px 8px rgba(0,0,0,.25);
+    animation: glow 2.4s ease-out infinite;
+    transition: transform .08s ease;
+  }
+  #btn:hover { transform: scale(1.02); }
+  #btn:active { transform: scale(.93); }
+  #btn:disabled { background: #6b6b80; animation: none; cursor: not-allowed; }
+
+  .stats { font-size: 13px; color: var(--muted); text-align: center; }
+  .stats span { color: var(--text); font-weight: 600; }
+
+  /* Улучшения */
+  .shop { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 340px; }
+  .upgrade {
+    background: var(--card); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    color: var(--text); border: 1px solid var(--line); border-radius: 18px; padding: 14px 16px;
+    font-size: 15px; font-weight: 500; cursor: pointer; display: flex; justify-content: space-between; align-items: center;
+    box-shadow: var(--shadow); transition: transform .1s ease, border-color .2s;
+  }
+  .upgrade:hover { border-color: var(--accent); }
+  .upgrade:active { transform: scale(.98); }
+  .upgrade span:last-child {
+    background: linear-gradient(135deg, var(--gold), #ff8a3d); color: #fff;
+    padding: 4px 10px; border-radius: 999px; font-weight: 700; font-size: 13px;
+  }
+  .upgrade:disabled { opacity: .4; cursor: not-allowed; transform: none; }
+
+  /* Кейсы */
+  .cases { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 340px; align-items: center; }
+  .cases-title { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .12em; }
+  .case-box {
+    width: 120px; height: 120px; border-radius: 28px;
+    background: linear-gradient(145deg, #ffd166, #ff7a45 60%, #ff3d7f);
+    display: flex; align-items: center; justify-content: center; font-size: 52px;
+    box-shadow: 0 14px 34px rgba(255,90,60,.4), inset 0 2px 0 rgba(255,255,255,.35);
+  }
+  .case-box.shake { animation: shake .5s; }
+  @keyframes shake { 0%,100% { transform: rotate(0); } 25% { transform: rotate(-9deg); } 75% { transform: rotate(9deg); } }
+  .case-result { min-height: 22px; font-size: 15px; font-weight: 600; text-align: center; color: var(--accent); }
+  .cases .row { width: 100%; display: flex; gap: 8px; }
+  .cases .row > button {
+    flex: 1; padding: 12px; border-radius: 16px; border: 1px solid var(--line);
+    background: var(--card); color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  }
+  .cases .row > button:first-child { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; border: none; }
+  .cases .row > button:disabled { opacity: .4; cursor: not-allowed; }
+
+  .hint { font-size: 13px; color: var(--accent); text-align: center; max-width: 320px; min-height: 18px; font-weight: 500; }
+  .small {
+    background: none; border: none; color: var(--muted); font-size: 13px; cursor: pointer;
+    text-decoration: underline; text-underline-offset: 3px;
+  }
+
+  .admin-entry {
+    position: fixed; top: calc(env(safe-area-inset-top,0px) + 14px); right: 14px; z-index: 2000;
+    padding: 9px 16px; border-radius: 999px; border: 1px solid var(--accent);
+    background: var(--card); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    color: var(--accent); font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: var(--shadow);
+  }
+  .admin-entry:active { background: var(--accent); color: #fff; }
+
+  /* Эффекты */
+  @keyframes rise { from { transform: translate(-50%,0); opacity: 1; } to { transform: translate(-50%,-80px); opacity: 0; } }
+  .float {
+    position: fixed; pointer-events: none; z-index: 900; font-weight: 800; font-size: 22px;
+    color: var(--gold); text-shadow: 0 2px 8px rgba(0,0,0,.25);
+    transform: translate(-50%,0); animation: rise .7s ease-out forwards;
+  }
+
+  /* Бан и отсчёт */
+  .banned {
+    display: none; position: fixed; inset: 0; z-index: 1000;
+    background: radial-gradient(circle at 50% 30%, var(--bg2), var(--bg1));
+    color: var(--text); flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 24px; font-size: 22px; font-weight: 700; user-select: none;
+  }
+  .banned small { font-size: 15px; font-weight: 400; color: var(--muted); margin-top: 12px; line-height: 1.6; }
+  body.is-banned .banned { display: flex; }
+  body.is-banned { overflow: hidden; }
+
+  @keyframes pulse { 0% { transform: scale(.85); opacity: 0; } 40% { transform: scale(1.05); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+  .countdown {
+    display: none; position: fixed; inset: 0; z-index: 1200;
+    background: rgba(10,8,25,.9); color: #fff; align-items: center; justify-content: center;
+    font-size: 180px; font-weight: 900; font-variant-numeric: tabular-nums; user-select: none;
+  }
+  .countdown .num { animation: pulse .6s ease-out; }
+  body.counting .countdown { display: flex; }
+  .cd-sub { position: fixed; left: 0; right: 0; top: 62%; text-align: center; z-index: 1201; color: #fff; font-size: 18px; display: none; padding: 0 20px; }
+  body.counting .cd-sub { display: block; }
+
+  /* Вход и админка */
+  .card {
+    background: var(--card); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--line); border-radius: 22px; padding: 18px;
+    width: 100%; max-width: 340px; display: none; flex-direction: column; gap: 10px; font-size: 14px; box-shadow: var(--shadow);
+  }
+  .card h3 { margin: 0 0 4px; font-size: 17px; font-weight: 800; }
+  .card h4 {
+    margin: 14px 0 4px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .12em;
+    border-top: 1px solid var(--line); padding-top: 12px;
+  }
+  .card label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .card input[type=number], .card input[type=text], .card input[type=password] {
+    width: 130px; padding: 9px 10px; border-radius: 12px; border: 1px solid var(--line);
+    background: rgba(127,127,160,.08); color: var(--text); font-size: 14px; outline: none;
+  }
+  .card input:focus { border-color: var(--accent); }
+  .card input.wide { width: 100%; }
+  .card textarea {
+    width: 100%; height: 110px; padding: 10px; border-radius: 12px; border: 1px solid var(--line);
+    background: rgba(127,127,160,.08); color: var(--text); font-size: 12px; font-family: ui-monospace, monospace; resize: vertical;
+  }
+  .card button {
+    padding: 10px 12px; border-radius: 12px; border: none;
+    background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff;
+    font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .card button:active { transform: scale(.97); }
+  .card button.danger { background: var(--bad); }
+  .card button.ok { background: var(--ok); }
+  .card button.ghost { background: rgba(127,127,160,.12); color: var(--text); font-weight: 500; }
+  .card button.on { background: var(--ok); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .row > * { flex: 1 1 auto; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .grid button { width: 100%; }
+  .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; color: var(--muted); }
+  .stat-grid div { background: rgba(127,127,160,.08); border-radius: 14px; padding: 10px; }
+  .stat-grid b { display: block; font-size: 18px; color: var(--text); font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .ban-item {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    background: rgba(127,127,160,.08); border-radius: 12px; padding: 8px 10px;
+  }
+  .log { max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  .log div { border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+  .err { color: var(--bad); font-size: 13px; min-height: 16px; }
+  .msg { color: var(--ok); font-size: 13px; min-height: 16px; }
+  .muted { color: var(--muted); font-size: 12px; }
+
+  body.login-open #adminLogin.card { display: flex; }
+  .dots { display: flex; justify-content: center; gap: 10px; min-height: 22px; align-items: center; }
+  .dots i { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); display: inline-block; }
+  .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .keypad button { padding: 14px 0; font-size: 20px; font-weight: 600; border-radius: 16px; }
+  .keypad button[data-k] { background: var(--card); color: var(--text); border: 1px solid var(--line); }
+  .keypad button.ghost { background: var(--card); color: var(--text); border: 1px solid var(--line); opacity: 1; }
+  body.admin-open #adminPanel.card, body.login-open #adminLogin.card {
+    position: fixed; inset: 0; z-index: 1500; max-width: none; width: 100%;
+    border: none; border-radius: 0; overflow-y: auto; background: var(--bg1);
+    padding: 72px max(16px, calc(50% - 170px)) 28px; gap: 12px; box-shadow: none;
+  }
+  body.admin-open #adminPanel.card > *, body.login-open #adminLogin.card > * { max-width: 100%; }
+  body.admin-open #adminPanel.card { display: flex; }
+
+  /* ===== Мобильная версия: крупные кнопки, удобно большим пальцем ===== */
+  @media (max-width: 600px) {
+    body {
+      padding: calc(env(safe-area-inset-top,0px) + 64px) 14px calc(env(safe-area-inset-bottom,0px) + 24px);
+      gap: 14px;
+    }
+    /* Порядок блоков сверху вниз */
+    .name { order: 0; }
+    .score { order: 1; font-size: 46px; margin: 0; }
+    .label { order: 2; margin: -10px 0 0; }
+    .stats { order: 3; }
+    .hint { order: 4; }
+    #btn { order: 5; width: min(62vw, 250px); height: min(62vw, 250px); font-size: 26px; }
+    .shop { order: 6; }
+    .cases { order: 7; }
+    .promo-row { order: 8; }
+    .promo-msg { order: 9; }
+    .board { order: 10; }
+    .tools { order: 11; }
+    #reset { order: 12; }
+
+    /* Крупные зоны касания */
+    button, .upgrade, .cases .row > button, .case-types button, .tools button {
+      min-height: 48px;
+      touch-action: manipulation;
+    }
+    .upgrade { font-size: 16px; padding: 14px 16px; }
+    .case-types button { font-size: 15px; padding: 12px; }
+    .tools button { font-size: 14px; padding: 11px 14px; }
+    .name input, .card input, .card textarea, .promo-row input { font-size: 16px; min-height: 44px; }
+    .promo-row button { min-height: 48px; }
+
+    /* Меньше лишнего на экране */
+    .board { padding: 10px 12px; }
+    .card { max-width: 100%; }
+    .shop, .cases, .promo-row, .board, .tools { max-width: 100%; }
+    .admin-entry { min-height: 44px; }
+    .keypad button { min-height: 60px; font-size: 24px; }
+  }
+
+  /* ===== Визуальная полировка ===== */
+  body { position: relative; overflow-x: hidden; }
+  body::before, body::after {
+    content: ""; position: fixed; z-index: -1; pointer-events: none;
+    width: 420px; height: 420px; border-radius: 50%; filter: blur(100px); opacity: .35;
+  }
+  body::before { top: -160px; left: -140px; background: var(--accent); }
+  body::after { bottom: -180px; right: -140px; background: var(--accent2); }
+
+  .name { padding: 7px 14px; font-weight: 500; }
+  .score { font-size: 52px; letter-spacing: -.03em; line-height: 1; }
+  .label { margin-top: 0; font-size: 12px; letter-spacing: .14em; }
+  .stats {
+    display: inline-block; padding: 7px 14px; border-radius: 999px;
+    background: var(--card); border: 1px solid var(--line); font-size: 13px;
+  }
+  .hint {
+    background: linear-gradient(135deg, rgba(108,92,255,.14), rgba(255,79,163,.12));
+    border-radius: 999px; padding: 8px 16px; min-height: 0; font-size: 13px;
+  }
+  #btn {
+    font-weight: 800; letter-spacing: .04em;
+    box-shadow: inset 0 4px 14px rgba(255,255,255,.35), 0 0 0 12px rgba(108,92,255,.10), 0 22px 50px rgba(108,92,255,.45);
+  }
+
+  .shop { gap: 12px; }
+  .upgrade {
+    border-radius: 22px; padding: 16px 18px; font-weight: 600;
+    background: linear-gradient(180deg, var(--card), rgba(127,127,160,.06));
+  }
+
+  .cases {
+    background: var(--card); border: 1px solid var(--line); border-radius: 26px;
+    padding: 20px 16px; box-shadow: var(--shadow); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  }
+  .case-types button { border-radius: 18px; }
+  .case-types button.sel { background: linear-gradient(135deg, rgba(108,92,255,.18), rgba(255,79,163,.12)); }
+  .cases .row > button:first-child { border-radius: 18px; }
+  .cases .row > button { border-radius: 18px; }
+
+  .board { border-radius: 24px; padding: 16px 18px; }
+  .board::before { font-size: 15px; }
+  .board-row { padding: 8px 0; font-size: 14px; }
+
+  .tools button {
+    border-radius: 999px; background: var(--card); backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px); font-weight: 500;
+  }
+  .tools button:active { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; }
+  .promo-row input { border-radius: 16px; }
+  .promo-row button { border-radius: 16px; }
+  .small { font-size: 13px; }
+
+  /* ===== Экран без прокрутки: разделы и нижняя панель ===== */
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start;
+    gap: 0; padding: env(safe-area-inset-top,0px) 0 0 0 !important;
+  }
+  body > .name { align-self: center; margin: 12px auto 0; flex: 0 0 auto; }
+  #main { flex: 1 1 auto; min-height: 0; position: relative; }
+  .section { display: none; height: 100%; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 10px 16px; overflow: hidden; }
+  .section.active { display: flex; }
+  .section > * { flex: 0 0 auto; order: 0 !important; }
+  .section #btn { width: min(52vw, 200px, 26vh); height: min(52vw, 200px, 26vh); font-size: 22px; }
+  .section .score { font-size: min(13vw, 52px); }
+  .section .shop { gap: 8px; }
+  .section .upgrade { padding: 12px 16px; }
+  .cases { max-height: 100%; }
+  .board { width: 100%; max-width: 340px; }
+  #nav {
+    flex: 0 0 auto; display: flex; justify-content: space-around; align-items: stretch;
+    background: var(--card); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border-top: 1px solid var(--line); padding: 6px 8px calc(env(safe-area-inset-bottom,0px) + 6px);
+  }
+  #nav button {
+    flex: 1; background: none; border: none; color: var(--muted); font-size: 11px; font-weight: 500;
+    display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; min-height: 52px; cursor: pointer;
+  }
+  #nav button .ico { font-size: 20px; line-height: 1; }
+  #nav button.on { color: var(--accent); font-weight: 700; }
+  #nav button.on .ico { transform: translateY(-2px); }
+  .section .small { padding: 8px; }
+  .admin-entry { display: none !important; }
+  .section[data-tab="admin"] { justify-content: flex-start; overflow-y: auto; align-items: stretch; padding: 8px 12px; }
+  .section[data-tab="admin"] #adminPanel.card,
+  .section[data-tab="admin"] #adminLogin.card {
+    position: static !important; inset: auto !important; max-width: 100% !important; width: 100%;
+    border: 1px solid var(--line) !important; border-radius: 22px !important; background: var(--card) !important;
+    padding: 14px !important; box-shadow: var(--shadow); overflow: visible;
+  }
+  .section[data-tab="admin"] #adminLogin.card { max-width: 340px !important; margin: auto; }
+  .section[data-tab="admin"] #adminPanel.card > * { max-width: 100%; }
+</style>
+</head>
+<body>
+  <button class="admin-entry" id="adminBtn">Войти в админ-панель</button>
+  <div id="main"></div>
+  <nav id="nav"></nav>
+
+  <div class="countdown" id="countdown"><span class="num" id="cdNum">3</span></div>
+  <div class="cd-sub">Вы попались на автокликере</div>
+
+  <div class="banned" id="banned"><div style="font-size:64px;margin-bottom:12px">🔒</div>Доступ к игре временно закрыт<small>Если это ошибка, напишите администратору<br>Telegram: <a href="https://t.me/koch67228" style="color:var(--accent);font-weight:600">@koch67228</a></small></div>
+
+  <div class="name">Ник: <input id="nick" maxlength="20" value="Игрок"></div>
+
+  <div class="score" id="score">0</div>
+  <div class="label">очков</div>
+
+  <button id="btn">Клик!</button>
+
+  <div class="stats">
+    За клик: <span id="perClick">1</span> · Авто: <span id="perSec">0</span>/сек
+  </div>
+
+  <div class="shop">
+    <button class="upgrade" id="up1" title="Увеличивает очки за один клик"><span class="title"><span class="ico">👆</span>Усилитель клика (+1000)</span><span id="cost1">10</span></button>
+    <button class="upgrade" id="up2" title="Добавляет очки в секунду без кликов"><span class="title"><span class="ico">🤖</span>Автокликер (+1000/сек)</span><span id="cost2">50</span></button>
+  </div>
+
+  <div class="cases">
+    <div class="cases-title">🎁 Кейсы</div>
+    <div class="case-box" id="caseBox">📦</div>
+    <div class="case-result" id="caseResult"></div>
+    <div class="case-types" id="caseTypes"></div>
+    <div class="row">
+      <button id="caseBuy" title="Купить выбранный кейс за очки">Купить</button>
+      <button id="caseOpen" title="Открыть один кейс из наличия">Открыть</button>
+    </div>
+    <div class="muted" id="caseInfo"></div>
+  </div>
+
+  <div class="stats">Уровень <span id="lvl">1</span></div>
+  <div class="hint" id="hint"></div>
+
+  <div class="board" id="board"></div>
+
+  <div class="tools">
+    <button id="dailyBtn" title="Раз в 24 часа, размер зависит от уровня">🎁 Ежедневный бонус</button>
+    <button id="soundBtn">🔊 Звук</button>
+    <button id="themeBtn">🎨 Тема</button>
+  </div>
+
+  <div class="promo-row">
+    <input type="text" id="promoInput" maxlength="20" placeholder="Промокод">
+    <button id="promoBtn">Активировать</button>
+  </div>
+  <div class="promo-msg" id="promoMsg"></div>
+
+  <button class="small" id="reset">Сбросить прогресс</button>
+  <div id="toast"></div>
+
+  <!-- Вход -->
+  <div class="card" id="adminLogin">
+    <h3>Вход в админку</h3>
+    <input type="password" id="pass" class="wide" readonly inputmode="none" style="display:none">
+    <div class="dots" id="dots"></div>
+    <div class="err" id="loginErr"></div>
+    <div class="keypad">
+      <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+      <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+      <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+      <button class="ghost" data-k="clear">C</button><button data-k="0">0</button><button class="ghost" data-k="back">⌫</button>
+    </div>
+    <div class="row">
+      <button id="loginBtn">Войти</button>
+      <button class="ghost" id="loginCancel">Отмена</button>
+    </div>
+  </div>
+
+  <!-- Админ-панель -->
+  <div class="card" id="adminPanel">
+    <h3>Админ-панель</h3>
+
+    <h4>📊 Статистика</h4>
+    <div class="stat-grid">
+      <div>Очки<b id="st_score">0</b></div>
+      <div>Всего кликов<b id="st_clicks">0</b></div>
+      <div>За клик<b id="st_click">1</b></div>
+      <div>Авто/сек<b id="st_auto">0</b></div>
+      <div>Кликов/сек<b id="st_cps">0</b></div>
+      <div>Банов<b id="st_bans">0</b></div>
+      <div>Доход<b id="st_frozen">вкл</b></div>
+      <div>x1000 клик<b id="st_god">выкл</b></div>
+    </div>
+
+    <h4>📈 Рост очков (последние минуты)</h4>
+    <div class="chart" id="chart"></div>
+
+    <h4>💰 Очки и цены</h4>
+    <label>Очки <input type="number" id="a_score" min="0"></label>
+    <label>За клик <input type="number" id="a_perClick" min="1"></label>
+    <label>Авто в сек <input type="number" id="a_perSec" min="0"></label>
+    <label>Цена усилителя <input type="number" id="a_cost1" min="1"></label>
+    <label>Цена автокликера <input type="number" id="a_cost2" min="1"></label>
+    <div class="grid">
+      <button id="a_apply">Применить</button>
+      <button id="a_zero" class="ghost">Обнулить очки</button>
+      <button id="a_add1k">+1 000</button>
+      <button id="a_add1m">+1 000 000</button>
+      <button id="a_x10">Очки ×10</button>
+      <button id="a_x100">Очки ×100</button>
+      <button id="a_defPrice">Цены по умолч.</button>
+      <button id="a_maxCost" class="ghost">Цены = 1</button>
+    </div>
+
+    <h4>🎁 Кейсы</h4>
+    <div id="adminCases" style="display:flex;flex-direction:column;gap:6px"></div>
+
+    <h4>⚖️ Баланс кейсов</h4>
+    <div class="row">
+      <select id="a_caseMode" class="wide" style="padding:9px;border-radius:12px;border:1px solid var(--line);background:rgba(127,127,160,.08);color:var(--text)">
+        <option value="generous">Щедрый</option>
+        <option value="normal">Обычный</option>
+        <option value="hard">Жёсткий</option>
+      </select>
+      <button id="a_caseModeApply">Применить</button>
+    </div>
+
+    <h4>⚡ Скорость</h4>
+    <div class="grid">
+      <button id="a_click10">Клик ×10</button>
+      <button id="a_auto10">Авто ×10</button>
+      <button id="a_auto_plus">Авто +10</button>
+      <button id="a_click_plus">Клик +10</button>
+      <button id="a_freeze">Заморозить доход</button>
+      <button id="a_god">Режим x1000 клик</button>
+    </div>
+
+    <h4>👤 Игрок</h4>
+    <div class="row">
+      <button id="a_banMe" class="danger">Забанить текущий ник</button>
+      <button id="a_resetAll" class="danger">Сбросить всё</button>
+    </div>
+
+    <h4>⛔ Баны</h4>
+    <input type="text" id="banSearch" class="wide" placeholder="Поиск по банам">
+    <div class="row">
+      <input type="text" id="banName" class="wide" placeholder="Ник игрока">
+      <button class="danger" id="banAdd">Забанить</button>
+    </div>
+    <div class="row"><button class="ghost" id="banClearAll">Снять все баны</button></div>
+    <div id="banList" style="display:flex;flex-direction:column;gap:6px"></div>
+
+    <h4>🏆 Достижения</h4>
+    <div class="ach" id="achBox"></div>
+    <div class="row"><button class="ghost" id="dailyReset">Сбросить ежедневный бонус</button></div>
+
+    <h4>🎟️ Промокоды</h4>
+    <input type="text" id="pCode" class="wide" placeholder="Код, например: SUMMER24" maxlength="20">
+    <label>Награда
+      <select id="pType" style="width:130px;padding:8px;border-radius:12px;border:1px solid var(--line);background:rgba(127,127,160,.08);color:var(--text)">
+        <option value="points">Очки</option>
+        <option value="cases">Кейсы</option>
+        <option value="click">Клик +</option>
+        <option value="auto">Авто +/сек</option>
+      </select>
+    </label>
+    <label>Количество <input type="number" id="pAmount" min="1" value="1000"></label>
+    <label>Лимит активаций <input type="number" id="pMax" min="0" value="0"></label>
+    <div class="muted">0 = без лимита</div>
+    <div class="row"><button id="pCreate">Создать промокод</button></div>
+    <div id="promoList" style="display:flex;flex-direction:column;gap:6px"></div>
+
+    <h4>🧾 Журнал событий</h4>
+    <input type="text" id="logSearch" class="wide" placeholder="Поиск в журнале">
+    <div class="log" id="logBox"></div>
+    <div class="row"><button class="ghost" id="logExport">Экспорт журнала в текст</button><button class="ghost" id="logClear">Очистить журнал</button></div>
+
+    <h4>💾 Данные</h4>
+    <textarea id="dataBox" placeholder="Здесь появится JSON при экспорте"></textarea>
+    <div class="grid">
+      <button id="dataExport">Экспорт</button>
+      <button id="dataImport">Импорт</button>
+    </div>
+    <div class="msg" id="dataMsg"></div>
+
+    <h4>🔑 Пароль админки</h4>
+    <div class="row">
+      <input type="password" id="newPass" class="wide" placeholder="Новый пароль">
+      <button id="passSave">Сохранить</button>
+    </div>
+    <div class="msg" id="passMsg"></div>
+
+    <div class="muted">Всё сохраняется в этом браузере.</div>
+  </div>
+
+<script>
+  const DEFAULT_PASS = "1234";
+  const STATE_KEY = "clicker_state";
+  const BANS_KEY = "clicker_bans";
+  const NAME_KEY = "clicker_name";
+  const LOG_KEY = "clicker_log";
+  const PASS_KEY = "clicker_pass";
+  const DEFAULT_STATE = { score: 0, perClick: 1, perSec: 0, cost1: 10000, cost2: 50000, totalClicks: 0, frozen: false, godMode: false, casesOpened: 0, lastDaily: 0, caseMode: "normal" };
+  function fresh() { return { cases: { basic: 0, rare: 0, epic: 0, legend: 0 }, achieved: [], redeemed: [] }; }
+  function migrateCases() {
+    if (typeof s.cases !== "object" || s.cases === null) s.cases = { basic: Number(s.cases) || 0 };
+    ["basic", "rare", "epic", "legend"].forEach(k => { s.cases[k] = Number(s.cases[k]) || 0; });
+    if (!Array.isArray(s.achieved)) s.achieved = [];
+    if (!Array.isArray(s.redeemed)) s.redeemed = [];
+  }
+
+  let s = { ...DEFAULT_STATE, ...fresh(), ...fresh() };
+  let adminUnlocked = false;
+
+  const $ = id => document.getElementById(id);
+  const num = (v, min, fallback) => Math.max(min, Number(v) || fallback);
+
+  // ----- Хранилище -----
+  function loadState() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STATE_KEY));
+      if (saved) s = { ...DEFAULT_STATE, ...fresh(), ...saved }; migrateCases();
+    } catch (e) {}
+  }
+  let cloudDirty = false;
+  function saveState() { localStorage.setItem(STATE_KEY, JSON.stringify(s)); cloudDirty = true; }
+  function getBans() {
+    if (shared.bans !== null) return shared.bans;
+    try { return JSON.parse(localStorage.getItem(BANS_KEY)) || []; } catch (e) { return []; }
+  }
+  function setBans(list) {
+    localStorage.setItem(BANS_KEY, JSON.stringify(list));
+    shared.bans = list;
+    writeShared("shared/bans", { list }, true);
+  }
+  function getLog() { try { return JSON.parse(localStorage.getItem(LOG_KEY)) || []; } catch (e) { return []; } }
+  function addLog(text) {
+    const arr = getLog();
+    arr.unshift(new Date().toLocaleTimeString("ru-RU") + " — " + text);
+    localStorage.setItem(LOG_KEY, JSON.stringify(arr.slice(0, 100)));
+    renderLog();
+  }
+  function getPass() { return localStorage.getItem(PASS_KEY) || DEFAULT_PASS; }
+  function currentNick() { return $("nick").value.trim() || "Игрок"; }
+
+  // ----- Игровой экран -----
+  let lastShown = 0;
+  function render() {
+    const now = Math.floor(s.score);
+    if (now > lastShown + 1) {
+      const el = $("score");
+      el.classList.remove("bump");
+      void el.offsetWidth;
+      el.classList.add("bump");
+    }
+    lastShown = now;
+    $("score").textContent = now;
+    $("perClick").textContent = s.perClick;
+    $("perSec").textContent = s.perSec;
+    $("cost1").textContent = s.cost1;
+    $("cost2").textContent = s.cost2;
+    if ($("caseTypes")) renderCases();
+    if ($("lvl")) $("lvl").textContent = getLevel();
+    renderHint();
+    if ($("dailyBtn")) renderDaily();
+    checkAchievements();
+    checkBan();
+  }
+
+  function checkBan() {
+    const banned = getBans().includes(currentNick());
+    document.body.classList.toggle("is-banned", banned);
+    $("btn").disabled = banned;
+    $("up1").disabled = banned || s.score < s.cost1;
+    $("up2").disabled = banned || s.score < s.cost2;
+  }
+
+  // Античит: 10 кликов за 500 мс = автокликер
+  const WINDOW_MS = 500;
+  const CLICKS_IN_WINDOW = 10;
+  let clickTimes = [];
+
+  function autoBan(name) {
+    const list = getBans();
+    if (!list.includes(name)) list.push(name);
+    setBans(list);
+    addLog("Автобан (автокликер): " + name);
+    renderBans();
+    checkBan();
+  }
+
+  // Отсчёт 3-2-1 на весь экран, после него применяется бан
+  let countdownTimer = null;
+  function showCdNum(n) {
+    const el = $("cdNum");
+    el.textContent = n;
+    el.classList.remove("num");
+    void el.offsetWidth;
+    el.classList.add("num");
+  }
+
+  function floatText(text) {
+    const r = $("btn").getBoundingClientRect();
+    const el = document.createElement("div");
+    el.className = "float";
+    el.textContent = text;
+    el.style.left = (r.left + r.width / 2) + "px";
+    el.style.top = (r.top - 10) + "px";
+    document.body.append(el);
+    setTimeout(() => el.remove(), 700);
+  }
+  function startBanCountdown(name) {
+    if (countdownTimer) return;
+    let left = 3;
+    document.body.classList.add("counting");
+    showCdNum(left);
+    countdownTimer = setInterval(() => {
+      left--;
+      if (left > 0) {
+        showCdNum(left);
+      } else {
+        clearInterval(countdownTimer);
+        countdownTimer = null;
+        document.body.classList.remove("counting");
+        autoBan(name);
+      }
+    }, 1000);
+  }
+
+  $("btn").addEventListener("click", () => {
+    const now = Date.now();
+    clickTimes.push(now);
+    clickTimes = clickTimes.filter(t => now - t <= WINDOW_MS);
+    if (clickTimes.length >= CLICKS_IN_WINDOW) {
+      clickTimes = [];
+      startBanCountdown(currentNick());
+      return;
+    }
+    const gain = s.perClick * (s.godMode ? 1000 : 1);
+    s.score += gain;
+    s.totalClicks++;
+    floatText("+" + gain);
+    particles();
+    beep(520 + Math.random() * 80, 0.12, "sine");
+    if (navigator.vibrate) navigator.vibrate(10);
+    saveState(); render();
+  });
+
+  $("up1").addEventListener("click", () => {
+    if (s.score >= s.cost1) {
+      s.score -= s.cost1; s.perClick += 1000; s.cost1 = Math.ceil(s.cost1 * 1.6);
+      saveState(); render();
+    }
+  });
+  $("up2").addEventListener("click", () => {
+    if (s.score >= s.cost2) {
+      s.score -= s.cost2; s.perSec += 1000; s.cost2 = Math.ceil(s.cost2 * 1.8);
+      saveState(); render();
+    }
+  });
+
+  $("reset").addEventListener("click", async () => {
+    if (!sureClick("reset")) return;
+    s = { ...DEFAULT_STATE, ...fresh() };
+    saveState(); render();
+    if (cloudReady) {
+      try {
+        cloudWriting = true;
+        cloudDirty = false;
+        await stateDocRef().set(JSON.parse(JSON.stringify(s)));
+      } catch (e) {
+        cloudDirty = true;
+      } finally {
+        cloudWriting = false;
+      }
+    }
+    toast("Прогресс сброшен");
+  });
+
+  $("nick").value = localStorage.getItem(NAME_KEY) || "Игрок";
+  $("nick").addEventListener("input", () => {
+    localStorage.setItem(NAME_KEY, $("nick").value);
+    checkBan();
+  });
+
+  // Главный цикл: доход, синхронизация статистики
+  setInterval(() => {
+    if (!s.frozen) s.score += s.perSec / 10;
+    saveState();
+    render();
+    pushHistory();
+    if (document.body.classList.contains("admin-open")) { updateStats(); renderChart(); }
+  }, 100);
+
+  // ----- Эффекты и звук -----
+  let soundOn = localStorage.getItem("clicker_sound") !== "off";
+  let audioCtx = null;
+  function beep(freq, dur, type) {
+    if (!soundOn) return;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const t = audioCtx.currentTime;
+      const o = audioCtx.createOscillator();
+      const o2 = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = type || "sine";
+      o2.type = "sine";
+      o.frequency.setValueAtTime(freq, t);
+      o2.frequency.setValueAtTime(freq * 2, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.12, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      const mix = audioCtx.createGain();
+      mix.gain.value = 0.35;
+      o.connect(g); o2.connect(mix); mix.connect(g);
+      g.connect(audioCtx.destination);
+      o.start(t); o2.start(t);
+      o.stop(t + dur); o2.stop(t + dur);
+    } catch (e) {}
+  }
+  function updateSoundBtn() { $("soundBtn").textContent = soundOn ? "🔊 Звук" : "🔇 Без звука"; }
+  $("soundBtn").addEventListener("click", () => {
+    soundOn = !soundOn;
+    localStorage.setItem("clicker_sound", soundOn ? "on" : "off");
+    updateSoundBtn();
+  });
+
+  function particles() {
+    const r = $("btn").getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    for (let i = 0; i < 6; i++) {
+      const p = document.createElement("div");
+      p.className = "particle";
+      const a = (Math.PI * 2 * i) / 6;
+      p.style.left = (cx - 5) + "px";
+      p.style.top = (cy - 5) + "px";
+      p.style.setProperty("--dx", Math.cos(a) * 60 + "px");
+      p.style.setProperty("--dy", Math.sin(a) * 60 + "px");
+      document.body.append(p);
+      setTimeout(() => p.remove(), 650);
+    }
+  }
+
+  function confetti() {
+    const colors = ["#ffb020", "#ff4fa3", "#6c5cff", "#22c55e", "#00f5d4"];
+    for (let i = 0; i < 80; i++) {
+      const c = document.createElement("div");
+      c.className = "conf";
+      c.style.left = Math.random() * 100 + "vw";
+      c.style.background = colors[i % colors.length];
+      c.style.animationDuration = (1.5 + Math.random() * 1.5) + "s";
+      c.style.animationDelay = (Math.random() * 0.4) + "s";
+      document.body.append(c);
+      setTimeout(() => c.remove(), 3500);
+    }
+  }
+
+  let toastTimer = null;
+  function toast(text) {
+    const t = $("toast");
+    t.textContent = text;
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+  }
+
+  // ----- Уровень, достижения, ежедневный бонус -----
+  const ACHIEVEMENTS = [
+    { id: "first", name: "Первый клик", check: () => s.totalClicks >= 1 },
+    { id: "c100", name: "100 кликов", check: () => s.totalClicks >= 100 },
+    { id: "c1000", name: "1 000 кликов", check: () => s.totalClicks >= 1000 },
+    { id: "upg", name: "Первый усилитель", check: () => s.perClick > 1 },
+    { id: "auto", name: "Первый автокликер", check: () => s.perSec > 0 },
+    { id: "case", name: "Первый кейс", check: () => s.casesOpened >= 1 },
+    { id: "lvl5", name: "Уровень 5", check: () => getLevel() >= 5 },
+  ];
+
+  function getLevel() { return Math.floor(Math.sqrt(s.totalClicks / 20)) + 1; }
+
+  function checkAchievements() {
+    let changed = false;
+    ACHIEVEMENTS.forEach(a => {
+      if (!s.achieved.includes(a.id) && a.check()) {
+        s.achieved.push(a.id);
+        changed = true;
+        toast("🏆 " + a.name);
+        addLog("Достижение: " + a.name);
+        beep(880, 0.25, "triangle");
+      }
+    });
+    if (changed) saveState();
+  }
+
+  function renderAch() {
+    $("achBox").innerHTML = "";
+    const head = document.createElement("div");
+    head.textContent = "Получено: " + s.achieved.length + " из " + ACHIEVEMENTS.length;
+    $("achBox").append(head);
+    ACHIEVEMENTS.forEach(a => {
+      const d = document.createElement("div");
+      d.className = s.achieved.includes(a.id) ? "got" : "";
+      d.textContent = (s.achieved.includes(a.id) ? "✅ " : "🔒 ") + a.name;
+      $("achBox").append(d);
+    });
+  }
+
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  function dailyReward() { return 5000 * getLevel(); }
+  $("dailyBtn").addEventListener("click", () => {
+    if (Date.now() - s.lastDaily < DAY_MS) return;
+    const reward = dailyReward();
+    s.score += reward;
+    s.lastDaily = Date.now();
+    saveState(); render();
+    toast("🎁 Бонус: +" + reward);
+    addLog("Ежедневный бонус: +" + reward);
+    beep(660, 0.3, "triangle");
+  });
+  function renderDaily() {
+    const left = DAY_MS - (Date.now() - s.lastDaily);
+    const btn = $("dailyBtn");
+    if (left <= 0) { btn.disabled = false; btn.textContent = "🎁 Бонус +" + dailyReward(); }
+    else {
+      btn.disabled = true;
+      const h = Math.floor(left / 3600000), m = Math.floor((left % 3600000) / 60000);
+      btn.textContent = "⏳ Через " + h + "ч " + m + "м";
+    }
+  }
+  $("dailyReset").addEventListener("click", () => { s.lastDaily = 0; applyAdmin("Ежедневный бонус сброшен"); });
+
+  // ----- Тема -----
+  function applyTheme() { document.body.classList.toggle("neon", localStorage.getItem("clicker_theme") === "neon"); }
+  $("themeBtn").addEventListener("click", () => {
+    const neon = !document.body.classList.contains("neon");
+    localStorage.setItem("clicker_theme", neon ? "neon" : "auto");
+    applyTheme();
+    toast(neon ? "Неоновая тема" : "Обычная тема");
+  });
+
+  // ----- История очков для графика -----
+  const HIST_KEY = "clicker_hist";
+  let lastHist = 0;
+  function pushHistory() {
+    if (Date.now() - lastHist < 5000) return;
+    lastHist = Date.now();
+    let arr = [];
+    try { arr = JSON.parse(localStorage.getItem(HIST_KEY)) || []; } catch (e) {}
+    arr.push(Math.floor(s.score));
+    localStorage.setItem(HIST_KEY, JSON.stringify(arr.slice(-60)));
+  }
+  function renderChart() {
+    let arr = [];
+    try { arr = JSON.parse(localStorage.getItem(HIST_KEY)) || []; } catch (e) {}
+    const box = $("chart");
+    box.innerHTML = "";
+    const max = Math.max(1, ...arr);
+    if (!arr.length) { box.textContent = "Пока нет данных"; return; }
+    arr.forEach(v => {
+      const d = document.createElement("div");
+      d.style.height = Math.max(2, (v / max) * 100) + "%";
+      d.title = v;
+      box.append(d);
+    });
+  }
+
+  // ----- Кейсы -----
+  // Типы кейсов. p = шансы [очки, клик, авто, джекпот], jm = множитель джекпота.
+  // Награды масштабируются от цены: клик = цена/10, авто = цена/50, очки = 0.4–1.2 цены.
+  // Ожидаемая ценность каждого кейса ≈ 1.02–1.07 от цены (баланс почти честный).
+  const CASE_TYPES = {
+    basic:  { name: "Обычный",     icon: "📦", price: 5000,    p: [0.65, 0.20, 0.10, 0.05], jm: 4 },
+    rare:   { name: "Редкий",      icon: "💼", price: 30000,   p: [0.55, 0.20, 0.15, 0.10], jm: 2.5 },
+    epic:   { name: "Эпический",   icon: "💎", price: 200000,  p: [0.45, 0.20, 0.20, 0.15], jm: 2 },
+    legend: { name: "Легендарный", icon: "👑", price: 1500000, p: [0.40, 0.20, 0.25, 0.15], jm: 2 },
+  };
+  // Режим баланса: сдвиг порогов (больше джекпотов в щедром, меньше в жёстком)
+  const MODE_DELTA = { generous: [-0.10, -0.05, -0.03], normal: [0, 0, 0], hard: [0.20, 0.10, 0.03] };
+  let selectedCase = "basic";
+
+  function caseThresholds(t) {
+    const d = MODE_DELTA[s.caseMode] || MODE_DELTA.normal;
+    const c1 = t.p[0], c2 = c1 + t.p[1], c3 = c2 + t.p[2];
+    return [c1 + d[0], c2 + d[1], c3 + d[2]].map(v => Math.min(0.99, Math.max(0.01, v)));
+  }
+
+  function rollCase(type) {
+    const t = CASE_TYPES[type];
+    const [p1, p2, p3] = caseThresholds(t);
+    const r = Math.random();
+    if (r < p1) {
+      const amount = Math.round(t.price * (0.4 + Math.random() * 0.8));
+      s.score += amount;
+      beep(520, 0.15);
+      return t.icon + " Очки: +" + amount;
+    }
+    if (r < p2) {
+      const gain = Math.round(t.price / 10);
+      s.perClick += gain;
+      beep(700, 0.15);
+      return t.icon + " Клик +" + gain + " навсегда";
+    }
+    if (r < p3) {
+      const gain = Math.round(t.price / 50);
+      s.perSec += gain;
+      beep(800, 0.2);
+      return t.icon + " Авто +" + gain + "/сек навсегда";
+    }
+    const jackpot = Math.round(t.price * t.jm);
+    s.score += jackpot;
+    beep(1000, 0.6, "triangle");
+    confetti();
+    return "ДЖЕКПОТ (" + t.name + "): +" + jackpot + " очков!";
+  }
+
+  function renderCases() {
+    const box = $("caseTypes");
+    if (!box.children.length) {
+      Object.keys(CASE_TYPES).forEach(key => {
+        const t = CASE_TYPES[key];
+        const b = document.createElement("button");
+        b.dataset.key = key;
+        b.innerHTML = t.icon + " " + t.name + "<small></small>";
+        b.addEventListener("click", () => { selectedCase = key; renderCases(); });
+        box.append(b);
+      });
+    }
+    [...box.children].forEach(b => {
+      const t = CASE_TYPES[b.dataset.key];
+      b.classList.toggle("sel", b.dataset.key === selectedCase);
+      b.querySelector("small").textContent = t.price + " очков · в наличии: " + s.cases[b.dataset.key];
+    });
+    const t = CASE_TYPES[selectedCase];
+    $("caseBox").textContent = t.icon;
+    $("caseBuy").textContent = "Купить (" + t.price + ")";
+    $("caseOpen").textContent = "Открыть (" + s.cases[selectedCase] + ")";
+    $("caseBuy").disabled = s.score < t.price;
+    $("caseOpen").disabled = s.cases[selectedCase] < 1;
+    $("caseInfo").textContent = "Шанс джекпота: " + Math.round(t.p[3] * 100) + "%";
+  }
+
+  $("caseBuy").addEventListener("click", () => {
+    const t = CASE_TYPES[selectedCase];
+    if (s.score < t.price) return;
+    s.score -= t.price;
+    s.cases[selectedCase]++;
+    $("caseResult").textContent = t.name + " кейс куплен";
+    saveState(); render();
+  });
+
+  $("caseOpen").addEventListener("click", () => {
+    if (s.cases[selectedCase] < 1) return;
+    s.cases[selectedCase]--;
+    s.casesOpened = (s.casesOpened || 0) + 1;
+    const box = $("caseBox");
+    box.classList.remove("shake");
+    void box.offsetWidth;
+    box.classList.add("shake");
+    const result = rollCase(selectedCase);
+    $("caseResult").textContent = result;
+    addLog("Открыт " + CASE_TYPES[selectedCase].name + " кейс: " + result);
+    saveState(); render();
+  });
+
+  // Подсказка меняется по ходу игры
+  function renderHint() {
+    let text = "";
+    if (s.totalClicks < 10) text = "Нажимайте «Клик!», чтобы зарабатывать очки";
+    else if (s.perSec === 0 && s.score >= s.cost2 * 0.5) text = "Скоро хватит на автокликер: он приносит очки сам";
+    else if (s.perClick === 1 && s.score >= s.cost1 * 0.8) text = "Усилитель клика почти по карману";
+    else if (s.cases.basic === 0 && s.score >= CASE_TYPES.basic.price) text = "Попробуйте обычный кейс: там есть джекпот";
+    else if (!s.lastDaily || Date.now() - s.lastDaily >= DAY_MS) text = "Не забудьте ежедневный бонус";
+    $("hint").textContent = text;
+  }
+
+  // ----- Вход -----
+  function renderDots() {
+    const n = $("pass").value.length;
+    $("dots").innerHTML = "";
+    for (let i = 0; i < Math.max(n, 4); i++) {
+      const d = document.createElement("i");
+      if (i >= n) d.style.opacity = ".25";
+      $("dots").append(d);
+    }
+  }
+
+  // Экранная клавиатура: системная клавиатура телефона не открывается
+  document.querySelectorAll("#adminLogin .keypad button").forEach(b => {
+    b.addEventListener("click", () => {
+      const k = b.dataset.k;
+      const p = $("pass");
+      if (k === "clear") p.value = "";
+      else if (k === "back") p.value = p.value.slice(0, -1);
+      else if (p.value.length < 12) p.value += k;
+      $("loginErr").textContent = "";
+      renderDots();
+    });
+  });
+
+  function openAdminLogin() {
+    if (adminUnlocked) { openAdminPanel(); return; }
+    $("pass").value = "";
+    $("loginErr").textContent = "";
+    renderDots();
+    document.body.classList.add("login-open");
+  }
+  function openAdminPanel() {
+    document.body.classList.remove("login-open");
+    document.body.classList.add("admin-open");
+    $("adminBtn").textContent = "Выйти из админ-панели";
+    fillAdmin(); renderBans(); renderLog(); updateStats(); renderAch(); renderChart(); renderPromos();
+  }
+  function closeAdmin() {
+    document.body.classList.remove("admin-open", "login-open");
+    $("adminBtn").textContent = "Войти в админ-панель";
+  }
+  $("adminBtn").addEventListener("click", () => {
+    if (document.body.classList.contains("admin-open")) closeAdmin();
+    else openAdminLogin();
+  });
+  async function tryLogin() {
+    const pin = $("pass").value;
+    let ok = false;
+    try {
+      const r = await fetch("/admin/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin }) });
+      ok = r.ok;
+    } catch (e) {}
+    if (ok) {
+      adminUnlocked = true;
+      adminToken = pin;
+      isEditor = true;
+      addLog("Вход в админку");
+      openAdminPanel();
+      loadShared();
+    } else {
+      $("loginErr").textContent = "Неверный пароль";
+      $("pass").value = "";
+      renderDots();
+    }
+  }
+  $("loginBtn").addEventListener("click", tryLogin);
+  $("pass").addEventListener("keydown", e => { if (e.key === "Enter") tryLogin(); });
+  $("loginCancel").addEventListener("click", closeAdmin);
+
+  // ----- Админка: поля и статистика -----
+  function fillAdmin() {
+    $("a_score").value = Math.floor(s.score);
+    $("a_perClick").value = s.perClick;
+    $("a_perSec").value = s.perSec;
+    $("a_cost1").value = s.cost1;
+    $("a_cost2").value = s.cost2;
+    $("a_caseMode").value = s.caseMode || "normal";
+    renderAdminCases();
+  }
+  function updateStats() {
+    const now = Date.now();
+    const cps = clickTimes.filter(t => now - t <= 1000).length;
+    $("st_score").textContent = Math.floor(s.score);
+    $("st_clicks").textContent = s.totalClicks;
+    $("st_click").textContent = s.perClick * (s.godMode ? 1000 : 1);
+    $("st_auto").textContent = s.perSec;
+    $("st_cps").textContent = cps;
+    $("st_bans").textContent = getBans().length;
+    $("st_frozen").textContent = s.frozen ? "стоп" : "вкл";
+    $("st_god").textContent = s.godMode ? "вкл" : "выкл";
+    markToggles();
+  }
+  function markToggles() {
+    $("a_freeze").classList.toggle("on", s.frozen);
+    $("a_god").classList.toggle("on", s.godMode);
+  }
+  function applyAdmin(msg) {
+    saveState(); render(); fillAdmin(); updateStats();
+    if (msg) addLog(msg);
+  }
+
+  function renderBans() {
+    const q = $("banSearch").value.trim().toLowerCase();
+    const list = getBans().filter(n => n.toLowerCase().includes(q));
+    const box = $("banList");
+    box.innerHTML = "";
+    if (!list.length) { box.innerHTML = '<div class="muted">Ничего не найдено</div>'; return; }
+    list.forEach(name => {
+      const row = document.createElement("div");
+      row.className = "ban-item";
+      const span = document.createElement("span");
+      span.textContent = name;
+      const btn = document.createElement("button");
+      btn.className = "ghost";
+      btn.textContent = "Разбанить";
+      btn.addEventListener("click", () => {
+        setBans(getBans().filter(n => n !== name));
+        addLog("Разбан: " + name);
+        renderBans(); checkBan(); updateStats();
+      });
+      row.append(span, btn);
+      box.append(row);
+    });
+  }
+
+  function renderLog() {
+    const box = $("logBox");
+    const q = ($("logSearch").value || "").toLowerCase();
+    const arr = getLog().filter(t => t.toLowerCase().includes(q));
+    box.innerHTML = arr.length ? "" : '<div class="muted">Пусто</div>';
+    arr.forEach(t => { const d = document.createElement("div"); d.textContent = t; box.append(d); });
+  }
+
+  // ----- Кнопки админки: очки и цены -----
+  $("a_apply").addEventListener("click", () => {
+    s.score = Math.max(0, Number($("a_score").value) || 0);
+    s.perClick = num($("a_perClick").value, 1, 1);
+    s.perSec = num($("a_perSec").value, 0, 0);
+    s.cost1 = num($("a_cost1").value, 1, 10000);
+    s.cost2 = num($("a_cost2").value, 1, 50000);
+    applyAdmin("Ручная правка значений");
+  });
+  $("a_zero").addEventListener("click", () => { s.score = 0; applyAdmin("Очки обнулены"); });
+  $("a_add1k").addEventListener("click", () => { s.score += 1000; applyAdmin("+1 000 очков"); });
+  $("a_add1m").addEventListener("click", () => { s.score += 1000000; applyAdmin("+1 000 000 очков"); });
+  $("a_x10").addEventListener("click", () => { s.score *= 10; applyAdmin("Очки ×10"); });
+  $("a_x100").addEventListener("click", () => { s.score *= 100; applyAdmin("Очки ×100"); });
+  $("a_defPrice").addEventListener("click", () => { s.cost1 = 10000; s.cost2 = 50000; applyAdmin("Цены сброшены"); });
+  $("a_maxCost").addEventListener("click", () => { s.cost1 = 1; s.cost2 = 1; applyAdmin("Цены улучшений = 1"); });
+
+  function renderAdminCases() {
+    const box = $("adminCases");
+    box.innerHTML = "";
+    Object.keys(CASE_TYPES).forEach(key => {
+      const row = document.createElement("div");
+      row.className = "ban-item";
+      const label = document.createElement("span");
+      label.textContent = CASE_TYPES[key].icon + " " + CASE_TYPES[key].name + ": " + s.cases[key];
+      const add1 = document.createElement("button");
+      add1.textContent = "+1";
+      add1.addEventListener("click", () => { s.cases[key] += 1; applyAdmin("+1 " + CASE_TYPES[key].name + " кейс"); renderAdminCases(); });
+      const add10 = document.createElement("button");
+      add10.textContent = "+10";
+      add10.addEventListener("click", () => { s.cases[key] += 10; applyAdmin("+10 " + CASE_TYPES[key].name + " кейсов"); renderAdminCases(); });
+      const zero = document.createElement("button");
+      zero.className = "ghost";
+      zero.textContent = "0";
+      zero.addEventListener("click", () => { s.cases[key] = 0; applyAdmin("Обнулены " + CASE_TYPES[key].name + " кейсы"); renderAdminCases(); });
+      const btns = document.createElement("div");
+      btns.style.display = "flex"; btns.style.gap = "4px";
+      btns.append(add1, add10, zero);
+      row.append(label, btns);
+      box.append(row);
+    });
+  }
+  $("a_caseModeApply").addEventListener("click", () => {
+    s.caseMode = $("a_caseMode").value;
+    applyAdmin("Баланс кейсов: " + s.caseMode);
+  });
+
+  // ----- Скорость -----
+  $("a_click10").addEventListener("click", () => { s.perClick *= 10; applyAdmin("Клик ×10"); });
+  $("a_click_plus").addEventListener("click", () => { s.perClick += 1000; applyAdmin("Клик +1000"); });
+  $("a_auto10").addEventListener("click", () => { s.perSec *= 10; applyAdmin("Авто ×10"); });
+  $("a_auto_plus").addEventListener("click", () => { s.perSec += 1000; applyAdmin("Авто +1000"); });
+  $("a_freeze").addEventListener("click", () => {
+    s.frozen = !s.frozen;
+    applyAdmin(s.frozen ? "Доход заморожен" : "Доход включён");
+  });
+  $("a_god").addEventListener("click", () => {
+    s.godMode = !s.godMode;
+    applyAdmin(s.godMode ? "Режим x1000 клик включён" : "Режим x1000 клик выключен");
+  });
+
+  // Подтверждение внутри страницы (системный confirm может не работать в просмотре):
+  // первое нажатие меняет надпись на кнопке, второе в течение 3 секунд выполняет действие
+  function sureClick(id) {
+    const btn = $(id);
+    if (btn.dataset.armed === "1") {
+      btn.dataset.armed = "0";
+      clearTimeout(btn._t);
+      btn.textContent = btn._orig;
+      return true;
+    }
+    btn._orig = btn.textContent;
+    btn.dataset.armed = "1";
+    btn.textContent = "Точно? Нажмите ещё раз";
+    btn._t = setTimeout(() => { btn.dataset.armed = "0"; btn.textContent = btn._orig; }, 3000);
+    return false;
+  }
+
+  // ----- Игрок и баны -----
+  $("a_banMe").addEventListener("click", () => {
+    if (!sureClick("a_banMe")) return;
+    const name = currentNick();
+    const list = getBans();
+    if (!list.includes(name)) list.push(name);
+    setBans(list);
+    addLog("Бан текущего ника: " + name);
+    renderBans(); checkBan(); updateStats();
+  });
+  $("a_resetAll").addEventListener("click", () => {
+    if (!sureClick("a_resetAll")) return;
+    s = { ...DEFAULT_STATE, ...fresh(), ...fresh() };
+    applyAdmin("Полный сброс прогресса");
+  });
+  $("banAdd").addEventListener("click", () => {
+    const name = $("banName").value.trim();
+    if (!name || !sureClick("banAdd")) return;
+    const list = getBans();
+    if (!list.includes(name)) list.push(name);
+    setBans(list);
+    addLog("Бан: " + name);
+    $("banName").value = "";
+    renderBans(); checkBan(); updateStats();
+  });
+  $("banClearAll").addEventListener("click", () => {
+    if (!getBans().length || !sureClick("banClearAll")) return;
+    setBans([]);
+    addLog("Сняты все баны");
+    renderBans(); checkBan(); updateStats();
+  });
+
+  $("banSearch").addEventListener("input", renderBans);
+  $("logSearch").addEventListener("input", renderLog);
+
+  // ----- Журнал -----
+  $("logExport").addEventListener("click", () => {
+    $("dataBox").value = getLog().join("\n") || "Журнал пуст";
+    $("dataMsg").textContent = "Журнал скопирован в поле выше";
+  });
+  $("logClear").addEventListener("click", () => {
+    localStorage.removeItem(LOG_KEY);
+    renderLog();
+  });
+
+  // ----- Экспорт / импорт -----
+  $("dataExport").addEventListener("click", () => {
+    $("dataBox").value = JSON.stringify({ state: s, bans: getBans() }, null, 2);
+    $("dataMsg").textContent = "Экспорт готов, скопируйте текст из поля";
+    addLog("Экспорт данных");
+  });
+  $("dataImport").addEventListener("click", () => {
+    try {
+      const data = JSON.parse($("dataBox").value);
+      if (!data.state) throw new Error("нет поля state");
+      s = { ...DEFAULT_STATE, ...fresh(), ...data.state }; migrateCases();
+      if (Array.isArray(data.bans)) setBans(data.bans);
+      applyAdmin("Импорт данных");
+      renderBans(); checkBan();
+      $("dataMsg").textContent = "Импорт выполнен";
+    } catch (e) {
+      $("dataMsg").textContent = "Ошибка: " + e.message;
+      $("dataMsg").className = "err";
+      setTimeout(() => { $("dataMsg").className = "msg"; }, 2000);
+    }
+  });
+
+  // ----- Пароль -----
+  $("passSave").addEventListener("click", () => {
+    const p = $("newPass").value.trim();
+    if (p.length < 4) { $("passMsg").textContent = "Минимум 4 символа"; return; }
+    localStorage.setItem(PASS_KEY, p);
+    $("newPass").value = "";
+    $("passMsg").textContent = "Пароль меняется в настройках Render (ADMIN_TOKEN)";
+    addLog("Пароль админки изменён");
+  });
+
+  // ----- Промокоды -----
+  const PROMO_KEY = "clicker_promos";
+  function getPromos() {
+    if (shared.promos !== null) return shared.promos;
+    try { return JSON.parse(localStorage.getItem(PROMO_KEY)) || []; } catch (e) { return []; }
+  }
+  function setPromos(list) {
+    localStorage.setItem(PROMO_KEY, JSON.stringify(list));
+    shared.promos = list;
+    writeShared("shared/promos", { list }, true);
+  }
+  function getUses(code) { return (shared.uses && shared.uses[code]) || 0; }
+  function bumpUses(code) {
+    shared.uses = { ...(shared.uses || {}), [code]: getUses(code) + 1 };
+    writeShared("shared/uses", { counts: shared.uses }, false);
+  }
+
+  function promoRewardText(p) {
+    const names = { points: "очков", cases: "кейсов", click: "за клик", auto: "авто/сек" };
+    return "+" + p.amount + " " + names[p.type];
+  }
+
+  function renderPromos() {
+    const box = $("promoList");
+    if (!box) return;
+    const list = getPromos();
+    box.innerHTML = "";
+    if (!list.length) { box.innerHTML = '<div class="muted">Промокодов пока нет</div>'; return; }
+    list.forEach(p => {
+      const row = document.createElement("div");
+      row.className = "promo-item";
+      const info = document.createElement("div");
+      info.innerHTML = "<b></b><br><span></span>";
+      info.querySelector("b").textContent = p.code;
+      info.querySelector("span").textContent = promoRewardText(p) + " · " +
+        getUses(p.code) + (p.maxUses ? " / " + p.maxUses : "") + " активаций";
+      const del = document.createElement("button");
+      del.className = "ghost";
+      del.textContent = "Удалить";
+      del.addEventListener("click", () => {
+        setPromos(getPromos().filter(x => x.code !== p.code));
+        addLog("Промокод удалён: " + p.code);
+        renderPromos();
+      });
+      row.append(info, del);
+      box.append(row);
+    });
+  }
+
+  $("pCreate").addEventListener("click", () => {
+    const code = $("pCode").value.trim().toUpperCase();
+    const amount = Math.max(1, Number($("pAmount").value) || 0);
+    const maxUses = Math.max(0, Number($("pMax").value) || 0);
+    if (!code) { toast("Введите код"); return; }
+    const list = getPromos();
+    if (list.some(p => p.code === code)) { toast("Такой код уже есть"); return; }
+    list.push({ code, type: $("pType").value, amount, maxUses, uses: 0 });
+    setPromos(list);
+    addLog("Создан промокод: " + code + " (" + promoRewardText(list[list.length - 1]) + ")");
+    $("pCode").value = "";
+    renderPromos();
+    toast("Промокод " + code + " создан");
+  });
+
+  async function redeemPromo() {
+    const code = $("promoInput").value.trim().toUpperCase();
+    const msg = $("promoMsg");
+    if (!code) { msg.textContent = "Введите промокод"; return; }
+    const list = getPromos();
+    const p = list.find(x => x.code === code);
+    if (!p) { msg.textContent = "Промокод не найден"; return; }
+    if (s.redeemed.includes(code)) { msg.textContent = "Вы уже активировали этот код"; return; }
+    if (p.maxUses > 0 && getUses(code) >= p.maxUses) { msg.textContent = "Лимит активаций исчерпан"; return; }
+
+    try {
+      const r = await fetch("/promos/redeem", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ uid, code }) });
+      if (!r.ok) {
+        msg.textContent = r.status === 409 ? "Вы уже активировали этот код" : r.status === 410 ? "Лимит активаций исчерпан" : "Промокод не найден";
+        return;
+      }
+    } catch (e) { msg.textContent = "Нет связи с сервером"; return; }
+    if (p.type === "points") s.score += p.amount;
+    if (p.type === "cases") s.cases.basic += p.amount;
+    if (p.type === "click") s.perClick += p.amount;
+    if (p.type === "auto") s.perSec += p.amount;
+
+    bumpUses(code);
+    s.redeemed.push(code);
+    saveState(); render(); renderPromos();
+    $("promoInput").value = "";
+    msg.textContent = "Активирован: " + promoRewardText(p);
+    toast("🎟️ " + promoRewardText(p));
+    addLog("Активирован промокод " + code + ": " + promoRewardText(p));
+    beep(900, 0.3, "triangle");
+  }
+  $("promoBtn").addEventListener("click", redeemPromo);
+  $("promoInput").addEventListener("keydown", e => { if (e.key === "Enter") redeemPromo(); });
+
+  // ----- Общая база: баны, промокоды, таблица лидеров -----
+  let shared = { bans: null, promos: null, uses: null };
+  let isEditor = false;
+  let sharedWarned = false;
+
+  // Пишет в общую базу. needEditor = true: только редакторы страницы могут менять баны и промокоды.
+  async function writeShared(path, data, needEditor) {
+    if (!cloud) return;
+    if (needEditor && !isEditor) {
+      if (!sharedWarned) { toast("Изменения видит только редактор страницы"); sharedWarned = true; }
+      return;
+    }
+    try { await cloud.doc(path).set(data); }
+    catch (e) { toast("Не удалось сохранить в общую базу"); }
+  }
+
+  async function loadShared() {
+    if (!cloud) return;
+    try {
+      const b = await cloud.doc("shared/bans").get();
+      shared.bans = b.exists ? (b.data().list || []) : [];
+      const p = await cloud.doc("shared/promos").get();
+      shared.promos = p.exists ? (p.data().list || []) : [];
+      const u = await cloud.doc("shared/uses").get();
+      shared.uses = u.exists ? (u.data().counts || {}) : {};
+      checkBan();
+      if (document.body.classList.contains("admin-open")) { renderBans(); renderPromos(); }
+    } catch (e) {}
+  }
+
+  async function writeBoard() {
+    if (!cloud || !uid || !cloudReady) return;
+    try {
+      await cloud.doc("board/" + uid).set({
+        name: currentNick(), score: Math.floor(s.score), clicks: s.totalClicks,
+        level: getLevel(), updated: Date.now()
+      });
+    } catch (e) {}
+  }
+
+  async function loadBoard() {
+    if (!cloud) return;
+    try {
+      const snap = await cloud.collection("board").get();
+      const rows = snap.docs.filter(d => d.exists).map(d => d.data())
+        .filter(r => r && typeof r.score === "number")
+        .sort((a, b) => b.score - a.score).slice(0, 10);
+      const box = $("board");
+      box.innerHTML = "";
+      if (!rows.length) { box.textContent = "Пока никого"; return; }
+      rows.forEach((r, i) => {
+        const d = document.createElement("div");
+        d.className = "board-row";
+        const left = document.createElement("span");
+        left.textContent = (i + 1) + ". " + (r.name || "Игрок");
+        const right = document.createElement("b");
+        right.textContent = Math.floor(r.score).toLocaleString("ru-RU");
+        d.append(left, right);
+        box.append(d);
+      });
+    } catch (e) {}
+  }
+
+  // Проверка данных: если что-то испорчено, подставляем значение по умолчанию
+  function sanitizeState() {
+    const numericKeys = ["score", "perClick", "perSec", "cost1", "cost2", "totalClicks", "casesOpened", "caseCost", "lastDaily"];
+    numericKeys.forEach(k => {
+      if (!Number.isFinite(s[k]) || s[k] < 0) s[k] = DEFAULT_STATE[k];
+    });
+    if (s.perClick < 1) s.perClick = 1;
+    if (s.cost1 < 1) s.cost1 = DEFAULT_STATE.cost1;
+    if (s.cost2 < 1) s.cost2 = DEFAULT_STATE.cost2;
+    if (!s.caseMode || !MODE_DELTA[s.caseMode]) s.caseMode = "normal";
+    migrateCases();
+  }
+
+  // Сохраняем прогресс сразу, когда игрок уходит со страницы
+  async function flushCloud() {
+    if (!cloudReady || !cloudDirty || cloudWriting) return;
+    cloudWriting = true;
+    cloudDirty = false;
+    try { await stateDocRef().set(JSON.parse(JSON.stringify(s))); }
+    catch (e) { cloudDirty = true; }
+    finally { cloudWriting = false; }
+  }
+  document.addEventListener("visibilitychange", () => { if (document.hidden) flushCloud(); });
+  window.addEventListener("pagehide", flushCloud);
+
+  // ----- Связь с сервером Render (тот же адрес, что и страница) -----
+  let adminToken = null;
+  function getUid() {
+    let id = localStorage.getItem("clicker_uid");
+    if (!id) {
+      id = (Math.random().toString(36).slice(2) + Date.now().toString(36)).slice(0, 40);
+      localStorage.setItem("clicker_uid", id);
+    }
+    return id;
+  }
+  function makeCloud() {
+    const api = async (method, url, body, admin) => {
+      const headers = { "Content-Type": "application/json" };
+      if (admin && adminToken) headers["X-Admin-Token"] = adminToken;
+      const r = await fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    };
+    const docFor = (p) => ({
+      async get() {
+        if (p === "shared/bans") { const j = await api("GET", "/bans"); return { exists: true, data: () => ({ list: j.bans }) }; }
+        if (p === "shared/promos") { const j = await api("GET", "/promos"); return { exists: true, data: () => ({ list: j.promos }) }; }
+        if (p === "shared/uses") { const j = await api("GET", "/promos"); return { exists: true, data: () => ({ counts: j.uses }) }; }
+        const m = p.match(/^data\/users\/([^/]+)\/state$/);
+        if (m) {
+          const j = await api("GET", "/state/" + m[1]);
+          return j.state ? { exists: true, data: () => j.state } : { exists: false, data: () => undefined };
+        }
+        return { exists: false, data: () => undefined };
+      },
+      async set(data) {
+        if (p === "shared/bans") return api("PUT", "/bans", { bans: data.list || [] }, true);
+        if (p === "shared/promos") return api("PUT", "/promos", { promos: data.list || [] }, true);
+        if (p === "shared/uses") return { ok: true }; // счётчики считает сервер при активации
+        const b = p.match(/^board\/([^/]+)$/);
+        if (b) return api("PUT", "/board/" + b[1], data);
+        const m = p.match(/^data\/users\/([^/]+)\/state$/);
+        if (m) return api("PUT", "/state/" + m[1], data);
+        return { ok: true };
+      }
+    });
+    return {
+      doc: (p) => docFor(p),
+      collection: (p) => ({
+        doc: (id) => docFor(p + "/" + id),
+        async get() {
+          if (p === "board") {
+            const j = await api("GET", "/board");
+            return { docs: j.rows.map(r => ({ exists: true, data: () => r })) };
+          }
+          return { docs: [] };
+        }
+      })
+    };
+  }
+
+  // ----- Облачное сохранение -----
+  // Если база недоступна (нет входа), игра работает как раньше, в браузере.
+  let cloud = null, uid = null, cloudReady = false, cloudWriting = false;
+
+  function stateDocRef() { return cloud.collection("data/users/" + uid).doc("state"); }
+
+  async function cloudInit() {
+    try {
+      cloud = makeCloud();
+      uid = getUid();
+      isEditor = !!adminToken;
+      const snap = await stateDocRef().get();
+      if (snap.exists) {
+        s = { ...DEFAULT_STATE, ...fresh(), ...snap.data() };
+        sanitizeState();
+        localStorage.setItem(STATE_KEY, JSON.stringify(s));
+        render();
+      } else {
+        await stateDocRef().set(JSON.parse(JSON.stringify(s)));
+      }
+      cloudReady = true;
+      loadShared();
+      loadBoard();
+    } catch (e) {
+      cloud = null; uid = null; cloudReady = false;
+    }
+  }
+
+  setInterval(loadShared, 5000);
+  setInterval(() => { writeBoard(); loadBoard(); }, 15000);
+
+  setInterval(async () => {
+    if (!cloudReady || !cloudDirty || cloudWriting) return;
+    cloudWriting = true;
+    cloudDirty = false;
+    try {
+      await stateDocRef().set(JSON.parse(JSON.stringify(s)));
+    } catch (e) {
+      cloudDirty = true;
+    } finally {
+      cloudWriting = false;
+    }
+  }, 3000);
+
+  cloudInit();
+
+  if (!localStorage.getItem("clicker_seen")) {
+    localStorage.setItem("clicker_seen", "1");
+    setTimeout(() => toast("Добро пожаловать! Нажмите «Клик!», чтобы начать"), 800);
+  }
+
+  // ----- Разделы: нижняя панель -----
+  function buildTabs() {
+    const main = $("main");
+    const make = (name) => { const d = document.createElement("div"); d.className = "section"; d.dataset.tab = name; main.append(d); return d; };
+    const game = make("game"), cases = make("cases"), top = make("top"), more = make("more");
+    const grab = (el, target) => { if (el) target.append(el); };
+    ["score", "label", "hint"].forEach(c => grab(document.querySelector("." + c), game));
+    document.querySelectorAll(".stats").forEach(el => grab(el, game));
+    const name = document.querySelector("body > .name");
+    if (name) document.body.insertBefore(name, $("main"));
+    grab($("btn"), game);
+    grab(document.querySelector(".shop"), game);
+    grab(document.querySelector(".cases"), cases);
+    grab($("board"), top);
+    grab(document.querySelector(".promo-row"), more);
+    grab($("promoMsg"), more);
+    grab(document.querySelector(".tools"), more);
+    grab($("reset"), more);
+
+    const admin = make("admin");
+    grab($("adminLogin"), admin);
+    grab($("adminPanel"), admin);
+
+    const tabs = [
+      { id: "game", ico: "🎮", label: "Игра" },
+      { id: "cases", ico: "🎁", label: "Кейсы" },
+      { id: "top", ico: "🏆", label: "Топ" },
+      { id: "more", ico: "⚙️", label: "Ещё" },
+      { id: "admin", ico: "🔧", label: "Админ" },
+    ];
+    const nav = $("nav");
+    tabs.forEach(t => {
+      const b = document.createElement("button");
+      b.dataset.tab = t.id;
+      b.innerHTML = '<span class="ico">' + t.ico + '</span><span>' + t.label + '</span>';
+      b.addEventListener("click", () => showTab(t.id));
+      nav.append(b);
+    });
+    showTab("game");
+  }
+
+  let currentTab = "game";
+  function showTab(id) {
+    // Уходим из админки: закрываем её, чтобы без пароля не было доступа
+    if (currentTab === "admin" && id !== "admin") closeAdmin();
+    currentTab = id;
+    document.querySelectorAll(".section").forEach(sec => sec.classList.toggle("active", sec.dataset.tab === id));
+    document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === id));
+    if (id === "top") loadBoard();
+    if (id === "admin") {
+      if (adminUnlocked) openAdminPanel(); else openAdminLogin();
+    }
+  }
+
+  buildTabs();
+
+  loadState();
+  sanitizeState();
+  applyTheme();
+  updateSoundBtn();
+  render();
+  renderBans();
+  renderAch();
+</script>
+</body>
+</html>
